@@ -1,0 +1,30 @@
+Generic single-database configuration.
+
+## Usage
+
+### Basic usage:
+
+    # Generate migration
+    alembic revision --autogenerate -m "Create initial tables"
+
+    # Apply migrations
+    alembic upgrade head
+
+    # Rollback migration
+    alembic downgrade -1
+
+    # View current revision
+    alembic current
+
+    # View history
+    alembic history
+
+### For SQLite:
+
+Make sure to set the correct database URL in alembic.ini:
+
+    sqlalchemy.url = sqlite:///./jysk.db
+
+### For PostgreSQL:
+
+    sqlalchemy.url = postgresql://user:password@localhost/dbname

@@ -1,0 +1,396 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>JYSK - Панель управления</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: Arial, sans-serif;
+            background-color: #f5f5f5;
+            color: #333;
+        }
+        
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+            padding: 20px;
+        }
+        
+        header {
+            background-color: #0056b3;
+            color: white;
+            padding: 20px 0;
+            text-align: center;
+            margin-bottom: 30px;
+        }
+        
+        .card {
+            background: white;
+            border-radius: 8px;
+            padding: 20px;
+            margin-bottom: 20px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        }
+        
+        .card h2 {
+            color: #0056b3;
+            margin-bottom: 15px;
+        }
+        
+        .form-group {
+            margin-bottom: 15px;
+        }
+        
+        label {
+            display: block;
+            margin-bottom: 5px;
+            font-weight: bold;
+        }
+        
+        input, select, button {
+            width: 100%;
+            padding: 10px;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            font-size: 16px;
+        }
+        
+        button {
+            background-color: #0056b3;
+            color: white;
+            border: none;
+            cursor: pointer;
+            transition: background-color 0.3s;
+        }
+        
+        button:hover {
+            background-color: #004494;
+        }
+        
+        .result {
+            margin-top: 15px;
+            padding: 15px;
+            background-color: #e9ecef;
+            border-radius: 4px;
+            font-weight: bold;
+        }
+        
+        .grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+            gap: 20px;
+        }
+        
+        .product-list {
+            max-height: 300px;
+            overflow-y: auto;
+        }
+        
+        .product-item {
+            padding: 10px;
+            border-bottom: 1px solid #eee;
+        }
+        
+        .price-comparison {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        
+        .price-higher {
+            color: #dc3545;
+        }
+        
+        .price-lower {
+            color: #28a745;
+        }
+        
+        .loading {
+            text-align: center;
+            color: #666;
+        }
+    </style>
+</head>
+<body>
+    <header>
+        <h1>JYSK - Система управления</h1>
+        <p>Панель управления для анализа цен, склада и доставки</p>
+    </header>
+    
+    <div class="container">
+        <div class="grid">
+            <!-- Калькулятор доставки -->
+            <div class="card">
+                <h2>🚚 Калькулятор доставки</h2>
+                <div class="form-group">
+                    <label for="weight">Вес (кг):</label>
+                    <input type="number" id="weight" placeholder="Введите вес" step="0.1" min="0.1">
+                </div>
+                <div class="form-group">
+                    <label for="distance">Расстояние (км):</label>
+                    <input type="number" id="distance" placeholder="Введите расстояние" step="0.1" min="0.1">
+                </div>
+                <div class="form-group">
+                    <label for="delivery-method">Способ доставки:</label>
+                    <select id="delivery-method">
+                        <option value="курьер">Курьер</option>
+                        <option value="самовывоз">Самовывоз</option>
+                        <option value="почта">Почта</option>
+                        <option value="экспресс-доставка">Экспресс-доставка</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label>
+                        <input type="checkbox" id="urgent"> Срочная доставка
+                    </label>
+                </div>
+                <button onclick="calculateDelivery()">Рассчитать стоимость</button>
+                <div id="delivery-result" class="result" style="display: none;"></div>
+            </div>
+            
+            <!-- Поиск по складу -->
+            <div class="card">
+                <h2>📦 Поиск по складу</h2>
+                <div class="form-group">
+                    <label for="search">Поиск товара:</label>
+                    <input type="text" id="search" placeholder="Введите название товара" onkeyup="searchProducts()">
+                </div>
+                <div id="products-list" class="product-list"></div>
+            </div>
+        </div>
+        
+        <!-- Анализ цен -->
+        <div class="card">
+            <h2>💰 Анализ цен конкурентов</h2>
+            <div class="form-group">
+                <label for="competitor-urls">URL конкурентов (каждый с новой строки):</label>
+                <textarea id="competitor-urls" rows="3" placeholder="https://competitor1.com/product&#10;https://competitor2.com/product"></textarea>
+            </div>
+            <button onclick="startPriceAnalysis()">Запустить анализ цен</button>
+            <div id="price-analysis-result" class="result" style="display: none;"></div>
+        </div>
+        
+        <!-- Сравнение цен -->
+        <div class="card">
+            <h2>📊 Сравнение цен с конкурентами</h2>
+            <button onclick="loadPriceComparison()">Загрузить сравнение цен</button>
+            <div id="price-comparison" class="product-list" style="margin-top: 15px;"></div>
+        </div>
+    </div>
+    
+    <script>
+        const API_URL = "http://localhost:8000/api/v1";
+        
+        // Калькулятор доставки
+        async function calculateDelivery() {
+            const weight = parseFloat(document.getElementById('weight').value);
+            const distance = parseFloat(document.getElementById('distance').value);
+            const method = document.getElementById('delivery-method').value;
+            const urgent = document.getElementById('urgent').checked;
+            
+            if (!weight || !distance) {
+                alert('Пожалуйста, введите вес и расстояние');
+                return;
+            }
+            
+            try {
+                const response = await fetch(`${API_URL}/delivery/calculate-cost/`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify({
+                        weight: weight,
+                        distance: distance,
+                        delivery_method: method,
+                        is_urgent: urgent,
+                        has_lift: false,
+                        floor: 1
+                    })
+                });
+                
+                const data = await response.json();
+                
+                const resultDiv = document.getElementById('delivery-result');
+                resultDiv.innerHTML = `
+                    <h3>Результат расчета:</h3>
+                    <p>Базовая стоимость: ${data.base_cost} руб.</p>
+                    <p>Надбавка за вес: ${data.weight_cost} руб.</p>
+                    <p>Надбавка за расстояние: ${data.distance_cost} руб.</p>
+                    ${data.urgent_cost > 0 ? `<p>Надбавка за срочность: ${data.urgent_cost} руб.</p>` : ''}
+                    <p><strong>Итоговая стоимость: ${data.total_cost} руб.</strong></p>
+                    <p>Срок доставки: ${data.delivery_days} дней</p>
+                    <p>Формула: ${data.formula}</p>
+                `;
+                resultDiv.style.display = 'block';
+            } catch (error) {
+                alert('Ошибка при расчете стоимости доставки');
+                console.error(error);
+            }
+        }
+        
+        // Поиск товаров
+        async function searchProducts() {
+            const query = document.getElementById('search').value;
+            const listDiv = document.getElementById('products-list');
+            
+            if (query.length < 2) {
+                listDiv.innerHTML = '';
+                return;
+            }
+            
+            try {
+                const response = await fetch(`${API_URL}/products/?search=${query}`);
+                const products = await response.json();
+                
+                listDiv.innerHTML = products.map(product => `
+                    <div class="product-item">
+                        <strong>${product.name}</strong>
+                        <div>Цена: ${product.price.formatted}</div>
+                        <div>${product.description || 'Нет описания'}</div>
+                    </div>
+                `).join('');
+            } catch (error) {
+                console.error('Ошибка при поиске товаров:', error);
+            }
+        }
+        
+        // Анализ цен
+        async function startPriceAnalysis() {
+            const urls = document.getElementById('competitor-urls').value
+                .split('\n')
+                .filter(url => url.trim());
+            
+            if (urls.length === 0) {
+                alert('Пожалуйста, введите хотя бы один URL конкурента');
+                return;
+            }
+            
+            const resultDiv = document.getElementById('price-analysis-result');
+            resultDiv.innerHTML = '<div class="loading">Запускаем анализ цен...</div>';
+            resultDiv.style.display = 'block';
+            
+            try {
+                // Получаем список товаров для анализа
+                const productsResponse = await fetch(`${API_URL}/products/?limit=5`);
+                const products = await productsResponse.json();
+                const productIds = products.map(p => p.id);
+                
+                // Запускаем анализ
+                const response = await fetch(`${API_URL}/prices/report`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify({
+                        product_ids: productIds,
+                        competitor_urls: urls,
+                        include_history: true
+                    })
+                });
+                
+                const report = await response.json();
+                
+                resultDiv.innerHTML = `
+                    <h3>Отчет по ценам запущен!</h3>
+                    <p>ID отчета: ${report.id}</p>
+                    <p>Статус: ${report.status}</p>
+                    <p>Товаров для анализа: ${report.product_count}</p>
+                    <p>Конкурентов: ${report.competitor_count}</p>
+                    <button onclick="checkReportStatus('${report.id}')">Проверить статус</button>
+                `;
+            } catch (error) {
+                resultDiv.innerHTML = '<div class="price-higher">Ошибка при запуске анализа цен</div>';
+                console.error(error);
+            }
+        }
+        
+        // Проверка статуса отчета
+        async function checkReportStatus(reportId) {
+            try {
+                const response = await fetch(`${API_URL}/prices/report/${reportId}`);
+                const report = await response.json();
+                
+                const resultDiv = document.getElementById('price-analysis-result');
+                if (report.status === 'завершен') {
+                    resultDiv.innerHTML = `
+                        <h3>Анализ завершен!</h3>
+                        <p>Отчет готов к скачиванию</p>
+                        <button onclick="downloadReport('${reportId}', 'json')">Скачать JSON</button>
+                        <button onclick="downloadReport('${reportId}', 'csv')">Скачать CSV</button>
+                    `;
+                } else {
+                    resultDiv.innerHTML = `
+                        <h3>Статус: ${report.status}</h3>
+                        <p>Обработка...</p>
+                        <button onclick="checkReportStatus('${reportId}')">Обновить статус</button>
+                    `;
+                }
+            } catch (error) {
+                console.error('Ошибка при проверке статуса:', error);
+            }
+        }
+        
+        // Скачивание отчета
+        function downloadReport(reportId, format) {
+            window.open(`${API_URL}/prices/report/${reportId}?format=${format}`, '_blank');
+        }
+        
+        // Загрузка сравнения цен
+        async function loadPriceComparison() {
+            const comparisonDiv = document.getElementById('price-comparison');
+            comparisonDiv.innerHTML = '<div class="loading">Загружаем сравнение цен...</div>';
+            
+            try {
+                const response = await fetch(`${API_URL}/prices/compare/`);
+                const comparison = await response.json();
+                
+                comparisonDiv.innerHTML = `
+                    <h3>Сравнение цен (всего товаров: ${comparison.total_products})</h3>
+                    <p>Товаров дешевле рынка: ${comparison.products_with_lower_price}</p>
+                    <p>Товаров дороже рынка: ${comparison.products_with_higher_price}</p>
+                    <p>Среднее отклонение: ${comparison.price_difference_percent}%</p>
+                    <hr>
+                    ${comparison.items.map(item => {
+                        const isHigher = item.our_price > item.avg_competitor_price;
+                        const priceClass = isHigher ? 'price-higher' : 'price-lower';
+                        const status = isHigher ? 'Дороже' : 'Дешевле';
+                        
+                        return `
+                            <div class="product-item">
+                                <div class="price-comparison">
+                                    <div>
+                                        <strong>Товар #${item.product_id}</strong><br>
+                                        Наша цена: <strong>${item.our_price.toFixed(2)} сомони</strong><br>
+                                        Средняя цена конкурентов: ${item.avg_competitor_price.toFixed(2)} сомони<br>
+                                        Мин/Макс у конкурентов: ${item.min_competitor_price.toFixed(2)} / ${item.max_competitor_price.toFixed(2)} сомони
+                                    </div>
+                                    <div class="${priceClass}">
+                                        <strong>${status}</strong><br>
+                                        ${Math.abs(((item.our_price - item.avg_competitor_price) / item.avg_competitor_price * 100)).toFixed(1)}%
+                                    </div>
+                                </div>
+                            </div>
+                        `;
+                    }).join('')}
+                `;
+            } catch (error) {
+                comparisonDiv.innerHTML = '<div class="price-higher">Ошибка при загрузке сравнения цен</div>';
+                console.error(error);
+            }
+        }
+        
+        // Загрузка начальных данных
+        window.onload = function() {
+            loadPriceComparison();
+        };
+    </script>
+</body>
+</html>
